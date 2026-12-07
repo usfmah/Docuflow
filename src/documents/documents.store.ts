@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
+import { NotFoundException } from "@nestjs/common";
 
 export interface DocumentRecord {
   id: string;
@@ -10,7 +11,7 @@ export interface DocumentRecord {
 }
 
 @Injectable()
-export class DocumentStore {
+export class DocumentsStore {
   private readonly items = new Map<string, DocumentRecord>();
 
   constructor() {
@@ -58,5 +59,34 @@ export class DocumentStore {
     this.items.set(doc.id, doc);
 
     return doc;
+  }
+
+  update(
+    id: string,
+    partial: Partial<Omit<DocumentRecord, "id">>,
+  ): DocumentRecord {
+    const document = this.items.get(id);
+
+    if (!document) {
+      throw new NotFoundException("Document not found");
+    }
+    const updated = {
+      ...document,
+      ...partial,
+    };
+
+    this.items.set(id, updated);
+
+    return updated;
+  }
+
+  delete(id: string) {
+    const document = this.items.get(id);
+
+    if (!document) {
+      throw new NotFoundException("Document not found");
+    }
+
+    this.items.delete(id);
   }
 }
