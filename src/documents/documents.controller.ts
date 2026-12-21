@@ -37,6 +37,34 @@ const VALID_STATUSES = new Set<DocumentRecord['status']>([
   'FAILED',
 ]);
 
+function titleOf(body: unknown, create = false) {
+  if (
+    !body ||
+    typeof body !== 'object' ||
+    !('title' in body) ||
+    typeof body.title !== 'string' ||
+    !body.title.trim() ||
+    body.title.length > 160 ||
+    Object.keys(body).some(
+      (k) => k !== 'title' && !(create && k === 'mimeType'),
+    )
+  )
+    throw new BadRequestException('Expected a title');
+  return body.title.trim();
+}
+
+function integer(raw: unknown, fallback: number, min: number, max: number) {
+  if (raw === undefined) return fallback;
+  if (
+    typeof raw !== 'string' ||
+    !/^[0-9]+$/.test(raw) ||
+    Number(raw) < min ||
+    Number(raw) > max
+  )
+    throw new BadRequestException('Invalid page');
+  return Number(raw);
+}
+
 @Controller('api/v1/workspaces/:workspaceId/documents')
 export class DocumentsController {
   // NestJS automatically injects DocumentsStore here!
@@ -50,13 +78,12 @@ export class DocumentsController {
     @Headers('if-none-match') ifNoneMatch: string | undefined,
     @Res({ passthrough: true }) res: Response,
   ) {
-    if (status && !VALID_STATUSES.has(status)) {
+    if (status !== undefined && !VALID_STATUSES.has(status)) {
       throw new BadRequestException(`Invalid status "${status}"`);
     }
 
-    const limit = Math.min(Math.max(Number(limitRaw ?? 20) || 20, 1), 100);
-    const offset = Math.max(Number(offsetRaw ?? 0) || 0, 0);
-
+    const limit = integer(limitRaw, 20, 1, 100);
+    const offset = integer(offsetRaw, 0, 0, 100000);
     const { items, total } = this.store.listByWorkspace(workspaceId, {
       status,
       limit,
@@ -107,16 +134,11 @@ export class DocumentsController {
     @Body() body: { title?: string; mimeType?: string },
     @Res({ passthrough: true }) res: Response,
   ) {
-    if (!body?.title?.trim() || !body?.mimeType?.includes('/')) {
-      throw new BadRequestException('Both title and mimeType are required');
-    }
-
-    // 409
-    if (this.store.hasTitle(workspaceId, body.title)) {
-      throw new ConflictException('A document with that title already exists');
-    }
-
-    const created = this.store.create(workspaceId, body.title, body.mimeType);
+    const title = titleOf(body, true);
+    if (body.mimeType !== 'text/plain')
+      throw new BadRequestException('Only text/plain');
+    if (this.store.hasTitle(workspaceId, title)) throw new ConflictException();
+    const created = this.store.create(workspaceId, title, body.mimeType);
     res.setHeader(
       'Location',
       `/api/v1/workspaces/${workspaceId}/documents/${created.id}`,
@@ -135,12 +157,21 @@ export class DocumentsController {
     if (!this.store.findOne(workspaceId, documentId))
       throw new NotFoundException('Document is not found');
 
-    const updated = this.store.update(workspaceId, documentId, {
-      ...body,
+    const title = titleOf(body);
+    if (
+      this.store
+        .listByWorkspace(workspaceId, { limit: Infinity, offset: 0 })
+        .items.some(
+          (d) =>
+            d.id !== documentId &&
+            d.title.toLowerCase() === title.toLowerCase(),
+        )
+    )
+      throw new ConflictException();
+    return this.store.update(workspaceId, documentId, {
+      title,
       updatedAt: new Date().toISOString(),
     });
-
-    return updated;
   }
 
   @Delete(':documentId')
