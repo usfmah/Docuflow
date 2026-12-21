@@ -1,3 +1,5 @@
+import { Access } from '../identity.js';
+import { UseGuards } from '@nestjs/common';
 import {
   BadRequestException,
   NotFoundException,
@@ -65,6 +67,7 @@ function integer(raw: unknown, fallback: number, min: number, max: number) {
   return Number(raw);
 }
 
+@UseGuards(Access)
 @Controller('api/v1/workspaces/:workspaceId/documents')
 export class DocumentsController {
   // NestJS automatically injects DocumentsStore here!

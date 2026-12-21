@@ -11,3 +11,11 @@ Before tests and startup use an isolated Docker Compose v2 project with free loo
     npm start
 
 Source local.sh in each new terminal. Stop with docker compose down. Data persists. Use a new Compose project per checkpoint, e.g. export COMPOSE_PROJECT_NAME=flow04 before startup. Apply migrations forward only.
+
+After build and migration, create a new user with a unique login and a 15–256 character password. Substitute reader for writer to grant read access only.
+
+    read -rs INITIAL_PASSWORD
+    INITIAL_PASSWORD="$INITIAL_PASSWORD" node invite.mjs alex acme writer
+    unset INITIAL_PASSWORD
+
+POST JSON containing login and password to /sessions. Send Authorization: Bearer TOKEN for /api/v1/workspaces/acme/documents. DELETE /sessions revokes the token.

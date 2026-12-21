@@ -5,7 +5,18 @@ import { AppModule } from '../dist/app.module.js';
 const app = await NestFactory.create(AppModule, { logger: false });
 await app.init();
 afterAll(() => app.close());
-const api = request(app.getHttpServer());
+const raw=request(app.getHttpServer())
+const api=request.agent(app.getHttpServer())
+const {provision}=await import('../dist/identity.js')
+async function session(role:string){
+ const login=crypto.randomUUID(),password=crypto.randomUUID()
+ await provision(login,password,'acme',role)
+ const {body}=await raw.post('/sessions').send({login,password}).expect(201)
+ return 'Bearer '+body.token
+}
+const auth=await session('writer')
+api.set('Authorization',auth)
+
 it('reports liveness', async () => {
   await api
     .get('/health')
@@ -25,7 +36,7 @@ it('checks input, workspace scope, pages and private revalidation', async () => 
     .patch(path + '/' + body.id)
     .send({ title: 'x', workspaceId: 'other' })
     .expect(400);
-  await api.get(base + 'other/documents/' + body.id).expect(404);
+  await api.get(base + 'other/documents/' + body.id).expect(403);
   await api.get(path + '?limit=1.1').expect(400);
   const page = await api.get(path + '?limit=1').expect(200);
   expect(page.body.data[0].id).toBe(body.id);
@@ -39,4 +50,12 @@ it('serializes competing names',async()=>{
  const data={...input,title:crypto.randomUUID()}
  const results=await Promise.all([api.post(path).send(data),api.post(path).send(data)])
  expect(results.map(r=>r.status).sort()).toEqual([201,409])
+})
+it('rejects unauthenticated access, reader writes and revoked tokens',async()=>{
+ await raw.get(path).expect(401)
+ const token=await session('reader')
+ await raw.get(path).set('Authorization',token).expect(200)
+ await raw.post(path).set('Authorization',token).send(input).expect(403)
+ await raw.delete('/sessions').set('Authorization',token).expect(204)
+ await raw.get(path).set('Authorization',token).expect(403)
 })
