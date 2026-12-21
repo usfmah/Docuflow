@@ -1,3 +1,13 @@
 # DocuFlow lab
 
 Node 24, npm, Git and Bash. Run npm ci then npm test (includes build), npm start. Use PORT=3300 npm start if 3000 is occupied. Only use synthetic data on loopback. Run commands from this directory. ESM imports name the emitted .js file. Vitest exercises compiled Nest decorators through Supertest.
+
+Before tests and startup use an isolated Docker Compose v2 project with free loopback ports. Never use production for these tests. From a fresh clone after npm ci run
+
+    docker compose up -d --wait
+    source local.sh
+    node migrate.mjs
+    npm test
+    npm start
+
+Source local.sh in each new terminal. Stop with docker compose down. Data persists. Use a new Compose project per checkpoint, e.g. export COMPOSE_PROJECT_NAME=flow04 before startup. Apply migrations forward only.

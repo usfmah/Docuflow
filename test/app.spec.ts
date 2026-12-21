@@ -14,7 +14,7 @@ it('reports liveness', async () => {
 });
 const base = '/api/v1/workspaces/';
 const path = base + 'acme/documents';
-const input = { title: 'Invoice', mimeType: 'text/plain' };
+const input = { title: crypto.randomUUID(), mimeType: 'text/plain' };
 it('checks input, workspace scope, pages and private revalidation', async () => {
   await api
     .post(path)
@@ -35,3 +35,8 @@ it('checks input, workspace scope, pages and private revalidation', async () => 
     .expect(304);
   await api.delete(path + '/' + body.id).expect(204);
 });
+it('serializes competing names',async()=>{
+ const data={...input,title:crypto.randomUUID()}
+ const results=await Promise.all([api.post(path).send(data),api.post(path).send(data)])
+ expect(results.map(r=>r.status).sort()).toEqual([201,409])
+})
