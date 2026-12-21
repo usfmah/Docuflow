@@ -74,11 +74,19 @@ function integer(raw: unknown, fallback: number, min: number, max: number) {
 export class DocumentsController {
   // NestJS automatically injects DocumentsStore here!
   constructor(private readonly store: DocumentsStore) {}
-  @Put(":documentId/content")
-  put(@Param("workspaceId") w:string,@Param("documentId") id:string,@Body("text") text:unknown){return upload(w,id,text)}
-  @Get(":documentId/download")
-  @Header("Cache-Control","no-store")
-  file(@Param("workspaceId") w:string,@Param("documentId") id:string){return download(w,id)}
+  @Put(':documentId/content')
+  put(
+    @Param('workspaceId') w: string,
+    @Param('documentId') id: string,
+    @Body('text') text: unknown,
+  ) {
+    return upload(w, id, text);
+  }
+  @Get(':documentId/download')
+  @Header('Cache-Control', 'no-store')
+  file(@Param('workspaceId') w: string, @Param('documentId') id: string) {
+    return download(w, id);
+  }
   @Get()
   async listDocuments(
     @Param('workspaceId') workspaceId: string,
@@ -164,7 +172,7 @@ export class DocumentsController {
     @Param('documentId') documentId: string,
     @Body() body: { title?: string; status?: DocumentRecord['status'] },
   ) {
-    return this.store.update(workspaceId, documentId, titleOf(body))
+    return this.store.update(workspaceId, documentId, titleOf(body));
   }
 
   @Delete(':documentId')
