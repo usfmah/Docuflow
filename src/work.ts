@@ -1,3 +1,4 @@
+import {deliver} from './delivery.js'
 import { Injectable } from '@nestjs/common'
 import { db } from './db.js'
 import { readText } from './objects.js'
@@ -30,7 +31,7 @@ export class Worker{
  },1000)
  }
  async tick(){
- try{await ingest()}catch{console.error(JSON.stringify({event:'worker_error'}))}
+ try{await ingest();await deliver()}catch{console.error(JSON.stringify({event:'worker_error'}))}
  }
  async beforeApplicationShutdown(){clearInterval(this.timer);await this.pending}
 }

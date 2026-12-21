@@ -98,3 +98,39 @@ it('correlates probes',async()=>{
  expect(r.headers['x-request-id']).toBeTruthy()
  expect(r.body.requests).toBeGreaterThan(0)
 })
+it('retries the same signed event with a stable id',async()=>{
+ const {deliver}=await import('../dist/delivery.js')
+ const {db}=await import('../dist/db.js')
+ const {createHmac}=await import('node:crypto')
+ const key=crypto.randomUUID()
+ vi.stubEnv('HOOK_WORKSPACE','acme')
+ vi.stubEnv('HOOK_URL','https://example.invalid/')
+ vi.stubEnv('HOOK_SECRET',key)
+ const bodies:string[]=[]
+ const send=async(_:unknown,init?:RequestInit)=>{
+ const body=String(init?.body)
+ expect(new Headers(init?.headers).get('X-Signature')).toBe(createHmac('sha256',key).update(body).digest('hex'))
+ bodies.push(body)
+ return new Response(null,{status:bodies.length===1?503:204})
+ }
+ await deliver(send)
+ await db.query("UPDATE deliveries SET due=now()-interval '1 day' WHERE id=$1",[JSON.parse(bodies[0]).id])
+ await deliver(send)
+ expect(bodies[1]).toBe(bodies[0])
+ vi.unstubAllEnvs()
+})
+it('streams the current status',async()=>{
+ await app.listen(0,'127.0.0.1')
+ const doc=(await api.get(path)).body.data[0]
+ const res=await fetch(await app.getUrl()+path+'/'+doc.id+'/events',{headers:{Authorization:auth},signal:AbortSignal.timeout(4000)})
+ expect(res.status).toBe(200)
+ const reader=res.body!.getReader()
+ let chunk=''
+ while(!chunk.includes('status')){
+ const next=await reader.read()
+ if(next.done)break
+ chunk+=new TextDecoder().decode(next.value)
+ }
+ await reader.cancel()
+ expect(chunk).toContain(doc.status)
+})

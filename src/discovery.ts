@@ -1,3 +1,6 @@
+import {Sse,Headers} from '@nestjs/common'
+import {interval,exhaustMap,takeWhile,take,map} from 'rxjs'
+import {createHash} from 'node:crypto'
 import {Controller,Get,Param,Query,UseGuards,BadRequestException} from '@nestjs/common'
 import {createClient} from 'redis'
 import {db} from './db.js'
@@ -6,6 +9,11 @@ import {Access} from './identity.js'
 @Controller('api/v1/workspaces/:workspaceId')
 @UseGuards(Access)
 export class Discovery {
+ @Sse("documents/:id/events")
+ events(@Param("workspaceId") w:string,@Param("id") id:string,@Headers("authorization") auth:string){
+ const digest=createHash("sha256").update(auth.slice(7)).digest("hex")
+ return interval(1000).pipe(take(60),exhaustMap(async()=> (await db.query(`SELECT d.status FROM documents d JOIN members USING(workspace) JOIN sessions USING(login) WHERE workspace=$1 AND id=$2 AND digest=$3 AND expires>now()`,[w,id,digest])).rows[0]),takeWhile(Boolean),map(row=>({data:row})))
+ }
  private cache=process.env.REDIS_URL?createClient({url:process.env.REDIS_URL,disableOfflineQueue:true,socket:{connectTimeout:500,reconnectStrategy:false}}):null
  async onModuleInit(){
  this.cache?.on('error',()=>console.warn('cache unavailable'))
