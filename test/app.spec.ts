@@ -1,8 +1,10 @@
+import { configure } from '../dist/runtime.js'
 import { NestFactory } from '@nestjs/core';
 import request from 'supertest';
 import { AppModule } from '../dist/app.module.js';
 
 const app = await NestFactory.create(AppModule, { logger: false });
+configure(app)
 await app.init();
 afterAll(() => app.close());
 const raw=request(app.getHttpServer())
@@ -90,4 +92,9 @@ it('finds indexed words and reuses only authorized counts',async()=>{
  await api.get(scope+'counts').expect(200)
  expect((await api.get(scope+'counts')).body.source).toBe('cache')
  await api.get(base+'other/counts').expect(403)
+})
+it('correlates probes',async()=>{
+ const r=await api.get('/health/ready').expect(200)
+ expect(r.headers['x-request-id']).toBeTruthy()
+ expect(r.body.requests).toBeGreaterThan(0)
 })
