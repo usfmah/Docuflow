@@ -19,3 +19,5 @@ After build and migration, create a new user with a unique login and a 15–256 
     unset INITIAL_PASSWORD
 
 POST JSON containing login and password to /sessions. Send Authorization: Bearer TOKEN for /api/v1/workspaces/acme/documents. DELETE /sessions revokes the token.
+
+npm test initializes the local Moto bucket. PUT JSON with a text field to /api/v1/workspaces/acme/documents/ID/content. GET the sibling download endpoint for a 60 second bearer URL. Moto is disposable and does not enforce production IAM. Reset the disposable database together with object storage if replacing the emulator.

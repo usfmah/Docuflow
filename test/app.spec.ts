@@ -59,3 +59,16 @@ it('rejects unauthenticated access, reader writes and revoked tokens',async()=>{
  await raw.delete('/sessions').set('Authorization',token).expect(204)
  await raw.get(path).set('Authorization',token).expect(403)
 })
+it('checks stored bytes, duplicate uploads and tenant downloads',async()=>{
+ await (await import('../dist/objects.js')).localBucket()
+ const {body}=await api.post(path).send(input).expect(201)
+ const url=path+'/'+body.id
+ await api.put(url+'/content').send({text:''}).expect(400)
+ const text='brass lantern'
+ await api.put(url+'/content').send({text}).expect(200)
+ await api.put(url+'/content').send({text}).expect(200)
+ await api.put(url+'/content').send({text:'changed'}).expect(409)
+ await api.get(url.replace('acme','other')+'/download').expect(403)
+ const file=await api.get(url+'/download').expect(200)
+ expect(await (await fetch(file.body.url)).text()).toBe(text)
+})
