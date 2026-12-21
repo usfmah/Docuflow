@@ -82,3 +82,12 @@ it('checks stored bytes, duplicate uploads and tenant downloads',async()=>{
  await api.put(url+'/content').send({text}).expect(200)
  expect(await ingest(body.id)).toBe(false)
 })
+it('finds indexed words and reuses only authorized counts',async()=>{
+ const scope=base+'acme/'
+ const matches=await api.get(scope+'search?q=lantern').expect(200)
+ expect(matches.body.some((d:{title:string})=>d.title===input.title)).toBe(true)
+ await api.get(base+'other/search?q=lantern').expect(403)
+ await api.get(scope+'counts').expect(200)
+ expect((await api.get(scope+'counts')).body.source).toBe('cache')
+ await api.get(base+'other/counts').expect(403)
+})
