@@ -1,3 +1,7 @@
+import { upload, download } from '../objects.js';
+import { Put, Header } from '@nestjs/common';
+import { Access } from '../identity.js';
+import { UseGuards } from '@nestjs/common';
 import {
   BadRequestException,
   NotFoundException,
@@ -37,12 +41,54 @@ const VALID_STATUSES = new Set<DocumentRecord['status']>([
   'FAILED',
 ]);
 
+function titleOf(body: unknown, create = false) {
+  if (
+    !body ||
+    typeof body !== 'object' ||
+    !('title' in body) ||
+    typeof body.title !== 'string' ||
+    !body.title.trim() ||
+    body.title.length > 160 ||
+    Object.keys(body).some(
+      (k) => k !== 'title' && !(create && k === 'mimeType'),
+    )
+  )
+    throw new BadRequestException('Expected a title');
+  return body.title.trim();
+}
+
+function integer(raw: unknown, fallback: number, min: number, max: number) {
+  if (raw === undefined) return fallback;
+  if (
+    typeof raw !== 'string' ||
+    !/^[0-9]+$/.test(raw) ||
+    Number(raw) < min ||
+    Number(raw) > max
+  )
+    throw new BadRequestException('Invalid page');
+  return Number(raw);
+}
+
+@UseGuards(Access)
 @Controller('api/v1/workspaces/:workspaceId/documents')
 export class DocumentsController {
   // NestJS automatically injects DocumentsStore here!
   constructor(private readonly store: DocumentsStore) {}
+  @Put(':documentId/content')
+  put(
+    @Param('workspaceId') w: string,
+    @Param('documentId') id: string,
+    @Body('text') text: unknown,
+  ) {
+    return upload(w, id, text);
+  }
+  @Get(':documentId/download')
+  @Header('Cache-Control', 'no-store')
+  file(@Param('workspaceId') w: string, @Param('documentId') id: string) {
+    return download(w, id);
+  }
   @Get()
-  listDocuments(
+  async listDocuments(
     @Param('workspaceId') workspaceId: string,
     @Query('status') status: DocumentRecord['status'] | undefined,
     @Query('limit') limitRaw: string | undefined,
@@ -50,14 +96,13 @@ export class DocumentsController {
     @Headers('if-none-match') ifNoneMatch: string | undefined,
     @Res({ passthrough: true }) res: Response,
   ) {
-    if (status && !VALID_STATUSES.has(status)) {
+    if (status !== undefined && !VALID_STATUSES.has(status)) {
       throw new BadRequestException(`Invalid status "${status}"`);
     }
 
-    const limit = Math.min(Math.max(Number(limitRaw ?? 20) || 20, 1), 100);
-    const offset = Math.max(Number(offsetRaw ?? 0) || 0, 0);
-
-    const { items, total } = this.store.listByWorkspace(workspaceId, {
+    const limit = integer(limitRaw, 20, 1, 100);
+    const offset = integer(offsetRaw, 0, 0, 100000);
+    const { items, total } = await this.store.listByWorkspace(workspaceId, {
       status,
       limit,
       offset,
@@ -87,11 +132,11 @@ export class DocumentsController {
   }
 
   @Get(':documentId')
-  getDocument(
+  async getDocument(
     @Param('workspaceId') workspaceId: string,
     @Param('documentId') documentId: string,
   ) {
-    const document = this.store.findOne(workspaceId, documentId);
+    const document = await this.store.findOne(workspaceId, documentId);
 
     if (!document) {
       throw new NotFoundException('Document not found');
@@ -102,21 +147,16 @@ export class DocumentsController {
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  createDocuments(
+  async createDocuments(
     @Param('workspaceId') workspaceId: string,
     @Body() body: { title?: string; mimeType?: string },
     @Res({ passthrough: true }) res: Response,
   ) {
-    if (!body?.title?.trim() || !body?.mimeType?.includes('/')) {
-      throw new BadRequestException('Both title and mimeType are required');
-    }
+    const title = titleOf(body, true);
+    if (body.mimeType !== 'text/plain')
+      throw new BadRequestException('Only text/plain');
 
-    // 409
-    if (this.store.hasTitle(workspaceId, body.title)) {
-      throw new ConflictException('A document with that title already exists');
-    }
-
-    const created = this.store.create(workspaceId, body.title, body.mimeType);
+    const created = await this.store.create(workspaceId, title);
     res.setHeader(
       'Location',
       `/api/v1/workspaces/${workspaceId}/documents/${created.id}`,
@@ -127,38 +167,30 @@ export class DocumentsController {
   }
 
   @Patch(':documentId')
-  update(
+  async update(
     @Param('workspaceId') workspaceId: string,
     @Param('documentId') documentId: string,
     @Body() body: { title?: string; status?: DocumentRecord['status'] },
   ) {
-    if (!this.store.findOne(workspaceId, documentId))
-      throw new NotFoundException('Document is not found');
-
-    const updated = this.store.update(workspaceId, documentId, {
-      ...body,
-      updatedAt: new Date().toISOString(),
-    });
-
-    return updated;
+    return this.store.update(workspaceId, documentId, titleOf(body));
   }
 
   @Delete(':documentId')
   @HttpCode(HttpStatus.NO_CONTENT)
-  remove(
+  async remove(
     @Param('workspaceId') workspaceId: string,
     @Param('documentId') documentId: string,
   ) {
-    this.store.delete(workspaceId, documentId);
+    await this.store.delete(workspaceId, documentId);
   }
 
   @Head(':documentId')
-  getbyId(
+  async getbyId(
     @Param('workspaceId') workspaceId: string,
     @Param('documentId') documentId: string,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const document = this.store.findOne(workspaceId, documentId);
+    const document = await this.store.findOne(workspaceId, documentId);
 
     if (!document) {
       throw new NotFoundException('Document not found');

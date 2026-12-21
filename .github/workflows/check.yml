@@ -1,0 +1,26 @@
+name: Test and package
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: |
+          docker compose up -d --wait
+          source local.sh
+          node migrate.mjs
+          npm test
+          docker build -t docuflow .
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/curriculum-v2'
+        run: docker save docuflow | gzip > docuflow.tar.gz
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/curriculum-v2'
+        with:
+          name: docuflow
+          path: docuflow.tar.gz
