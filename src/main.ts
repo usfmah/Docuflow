@@ -7,16 +7,9 @@ async function bootstrap() {
   
   app.disable('x-powered-by');
 
-  app.enableCors({
-    origin: true, 
-    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Accept', 'If-None-Match'],
-    exposedHeaders: ['ETag, Location'],
-    maxAge: 0
-  });
   
   const port = Number(process.env.PORT ?? 3000);
-  await app.listen(port);
+  await app.listen(port, "127.0.0.1");
   console.log(`DocuFlow is running at http://localhost:${port}`);
 }
 await bootstrap();
