@@ -26,8 +26,8 @@ export async function upload(w:string,id:string,text:unknown){
  if(doc.object_key)throw new ConflictException()
  await s3.send(new PutObjectCommand({Bucket,Key,Body:Buffer.from(text),ContentType:'text/plain'}))
  if(await readText(Key)!==text)throw new ConflictException()
- const saved=await db.query("UPDATE documents SET object_key=$3,bytes=$4,status='QUEUED',updated=now() WHERE workspace=$1 AND id=$2 AND (object_key IS NULL OR object_key=$3)",[w,id,Key,Buffer.byteLength(text)])
- if(!saved.rowCount)throw new ConflictException()
+ const saved=await db.query("UPDATE documents SET object_key=$3,bytes=$4,status='QUEUED',updated=now() WHERE workspace=$1 AND id=$2 AND object_key IS NULL",[w,id,Key,Buffer.byteLength(text)])
+ if(!saved.rowCount)return upload(w,id,text)
  return {accepted:true}
 }
 export async function download(w:string,id:string){
